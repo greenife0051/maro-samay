@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Maro Samay</title>
+<meta name="claude:search" content="Maro Samay is a time tracker. Start a timer or add entries, see a daily report and gaps, keep a time table and back up data.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f3f6f1;--card:#fff;--tx:#17231a;--ac:#2f7d46;--ln:#cfd9cf;--red:#b3261e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101611;--card:#1a231c;--tx:#e8f0e8;--ac:#4ea866;--ln:#344237;--red:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101611;--card:#1a231c;--tx:#e8f0e8;--ac:#4ea866;--ln:#344237;--red:#ff8a80;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif}
+main,nav{max-width:520px;margin:auto;padding:10px}nav,.row{display:flex;gap:6px;flex-wrap:wrap}
+section{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px;margin-bottom:10px}
+button,input,select,textarea{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:9px;max-width:100%}
+button.on{background:var(--ac);color:#fff}nav button{flex:1}textarea{width:100%;height:90px}
+h3{margin:0 0 8px}.item{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--ln);padding:7px 0}.red{color:var(--red);font-weight:700}
+</style></head><body>
+<nav id="nav"></nav><main id="app"></main>
+<script>
+const CATS=["Morning routine","Up-down","College lecture","Missed lecture","Study","Business education","Greenife","Home help","Meals","Exercise","Sleep","Time pass","Other"],KEY="maroSamay";
+let D={e:[],tt:[],run:null,limit:60},tab="Today",day=iso(Date.now()),msg="",found="";
+try{D=Object.assign(D,JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(x){msg="Could not read old data."}
+const OLD={Abhyas:"Study",Ungh:"Sleep",Jamvu:"Meals",Kasrat:"Exercise",Biju:"Other"};D.e.concat(D.run||[]).forEach(x=>x.c=OLD[x.c]||x.c);
+function save(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(x){msg="Could not save. Take a backup."}}
+function p(n){return String(n).padStart(2,"0")}
+function iso(t){const d=new Date(t);return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())}
+function hm(t){const d=new Date(t);return p(d.getHours())+":"+p(d.getMinutes())}
+function dur(ms){const m=Math.floor(ms/60000);return Math.floor(m/60)+" hr "+m%60+" min"}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";")}
+function at(d,t){return new Date(d+"T"+t).getTime()}
+function all(){return D.run?D.e.concat({s:D.run.s,e:Date.now(),c:D.run.c,n:runNote(),live:1}):D.e}
+function runNote(){return[D.run.n,D.run.during&&"during "+D.run.during].filter(Boolean).join(", ")}
+function bounds(d){const a=at(d,"00:00"),n=new Date(a);n.setDate(n.getDate()+1);return[a,n.getTime()]}
+function ofDay(d){const[a,b]=bounds(d);return all().filter(x=>x.s<b&&x.e>a).map(x=>({...x,o:x,s:Math.max(x.s,a),e:Math.min(x.e,b)})).sort((x,y)=>x.s-y.s)}
+function opts(){return CATS.map(c=>"<option>"+c+"</option>").join("")}
+function btn(t,f,on){return`<button class="${on?"on":""}" onclick="${f}">${t}</button>`}
+function sec(t,h){return`<section><h3>${t}</h3>${h}</section>`}
+function val(i){return document.getElementById(i).value}
+function start(i){const r=D.run,c=CATS[i];if(r&&r.c===c)return;stop();D.run={s:Date.now(),c};if(c==="Time pass"&&r)D.run.during=r.c;day=iso(Date.now());save();draw()}
+function stop(){if(D.run&&Date.now()-D.run.s>=60000)D.e.push({s:D.run.s,e:Date.now(),c:D.run.c,n:runNote()});D.run=null;save()}
+function add(){const f=val("f"),t=val("t");if(!f||!t){msg="Enter both times.";return draw()}
+ let s=at(day,f),e=at(day,t);if(e<=s)e=t==="00:00"?bounds(day)[1]:0;
+ if(!e||e>Date.now())msg="Invalid time. If it crosses midnight, add two entries.";
+ else if(all().some(x=>s<x.e&&e>x.s))msg="There is already an entry in this time.";
+ else{D.e.push({s,e,c:val("c"),n:val("n")});msg="";save()}draw()}
+function del(s){if(!confirm("Delete this entry?"))return;D.e=D.e.filter(x=>x.s!==s);save();draw()}
+function fill(f,t){document.getElementById("f").value=f;document.getElementById("t").value=t;document.getElementById("n").focus()}
+function find(){const t=val("q");if(!t)return;const m=at(day,t),x=all().find(x=>x.s<=m&&m<x.e);found="At "+t+": "+(x?x.c+(x.n?" ("+x.n+")":""):"no entry");draw()}
+function addTT(){const f=val("tf"),t=val("tt"),n=val("tn");if(f&&t&&n){D.tt.push({f,t,n});D.tt.sort((a,b)=>a.f.localeCompare(b.f));save();draw()}}
+function delTT(i){D.tt.splice(i,1);save();draw()}
+function limit(v){D.limit=Math.max(1,+v||60);save();draw()}
+function dl(){D.bk=iso(Date.now());save();const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(D)],{type:"application/json"}));a.download="maro-samay-backup-"+D.bk+".json";a.click()}
+document.addEventListener("click",()=>{if(D.e.length&&D.bk!==iso(Date.now()))dl()});
+function rf(i){const f=i.files[0];if(f)f.text().then(t=>{document.getElementById("bk").value=t;restore()})}
+function due(){const f=D.wk||(D.e.length&&Math.min(...D.e.map(x=>x.s)));return f&&Date.now()-f>=7*86400000}
+function weekly(){const f=new File([JSON.stringify(D)],"maro-samay-week-"+iso(Date.now())+".txt",{type:"text/plain"});
+ if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).then(()=>{D.wk=Date.now();save();draw()}).catch(()=>{});else{dl();msg="Saved in Downloads. Upload it to Drive.";draw()}}
+function backup(){const b=document.getElementById("bk");b.value=JSON.stringify(D);b.select();try{navigator.clipboard.writeText(b.value).catch(()=>{})}catch(x){}}
+function restore(){try{const n=JSON.parse(val("bk"));if(!Array.isArray(n.e)||!Array.isArray(n.tt))throw 0;D=n;msg="Data restored.";save()}catch(x){msg="Backup text is not valid."}draw()}
+function go(t){tab=t;if(t==="Today")day=iso(Date.now());msg="";draw()}
+function gapBox(){const end=Date.now(),a=end-86400000,g=[];let c=a;
+ all().filter(x=>x.e>a).sort((x,y)=>x.s-y.s).forEach(x=>{if(x.s-c>=60000)g.push([c,x.s]);c=Math.max(c,x.e)});if(end-c>=60000)g.push([c,end]);
+ if(!g.length)return sec("Gap","✅ Last 24 hours are fully filled.");
+ const[s,e]=g[0],w=t=>(iso(t)===iso(end)?"Today ":"Yesterday ")+hm(t);
+ return sec("Gap 1 of "+g.length,`<p class="red">Details not filled: ${w(s)} to ${w(e)}</p><div class="row"><select id="gc"><option value="">What did you do?</option>${opts()}</select><input id="gn" placeholder="Details"><label>Till <input type="time" id="gu" value="${hm(e)}"></label>${btn("Save",`saveGap(${s},${e})`)}</div>`)}
+function saveGap(s,e){const c=val("gc"),u=val("gu");let t=e;if(u&&u!==hm(e)){t=at(iso(s),u);if(t<=s)t+=86400000}
+ if(!c)msg="Choose what you did.";else if(t>e||t<=s)msg="Till time must be inside the gap.";else{D.e.push({s,e:t,c,n:val("gn")});msg="";save()}draw()}
+function otherBox(){if(!D.run||D.run.c!=="Other")return"";
+ return sec("Other: choose or add",`<div class="row">${(D.sub||[]).map((x,i)=>btn(esc(x),`pick(${i})`,D.run.n===x)).join("")}</div><div class="row"><input id="ot" placeholder="New option name">${btn("Add","addSub()")}</div>`)}
+function pick(i){if(D.run){D.run.n=D.sub[i];save();draw()}}
+function addSub(){const v=val("ot").trim();if(!v||!D.run)return;D.sub=D.sub||[];if(!D.sub.includes(v))D.sub.push(v);D.run.n=v;save();document.activeElement.blur();draw()}
+function report(){const l=ofDay(day),tot={};l.forEach(x=>tot[x.c]=(tot[x.c]||0)+x.e-x.s);
+ let h=Object.keys(tot).map(c=>`<div class="item"><span>${esc(c)}</span><b>${dur(tot[c])}</b></div>`).join("")||"No entries yet.";
+ if((tot["Time pass"]||0)>D.limit*60000)h=`<p class="red">⚠️ Time pass is over ${D.limit} min!</p>`+h;
+ const list=l.map(x=>`<div class="item"><span>${hm(x.s)} – ${hm(x.e)} ${esc(x.c)} ${esc(x.n||"")}</span>${x.live?"⏱️":btn("✕",`del(${x.o.s})`)}</div>`).join("");
+ return sec("Report: "+day,h)+(tab==="Today"?gapBox():"")+sec("Add entry",`<div class="row"><input type="time" id="f" aria-label="From"><input type="time" id="t" aria-label="To"><select id="c">${opts()}</select><input id="n" placeholder="Note">${btn("Save","add()")}</div>${list}`)}
+function draw(){
+ document.getElementById("nav").innerHTML=["Today","History","Time table","Backup"].map(t=>btn(t,`go('${t}')`,t===tab)).join("");
+ let h=msg?`<p class="red">${msg}</p>`:"";const now=hm(Date.now());
+ if(tab==="Today"){if(D.run&&Date.now()-D.run.s>3*3600000)h+=`<p class="red">⚠️ Timer is running for over 3 hours. Forgot to stop?</p>`;if(due())h+=sec("Weekly backup due",btn("Save to Drive","weekly()"));const s=D.tt.find(x=>x.f<x.t?now>=x.f&&now<x.t:now>=x.f||now<x.t);
+  if(s)h+=sec("Now in your time table",esc(s.n));
+  h+=sec(D.run?"Running: "+D.run.c+" ("+dur(Date.now()-D.run.s)+")":"What are you doing?",`<div class="row">${CATS.map((c,i)=>btn(c,`start(${i})`,D.run&&D.run.c===c)).join("")}${D.run?btn("⏹ Stop","stop();draw()"):""}${D.run&&D.run.during?btn("↩ Back to "+D.run.during,`start(${CATS.indexOf(D.run.during)})`):""}</div>${D.run?`<p><input aria-label="Details" placeholder="Details: what exactly?" value="${esc(D.run.n||"")}" onchange="if(D.run){D.run.n=this.value;save()}"></p>`:""}`)+otherBox()+report()}
+ if(tab==="History")h+=sec("Date and time",`<div class="row"><input type="date" value="${day}" onchange="if(this.value){day=this.value;found='';draw()}"><input type="time" id="q">${btn("Search","find()")}</div><p>${esc(found)}</p>`)+report();
+ if(tab==="Time table")h+=sec("My time table",`<div class="row"><input type="time" id="tf"><input type="time" id="tt"><input id="tn" placeholder="What to do?">${btn("Add","addTT()")}</div>`+D.tt.map((x,i)=>`<div class="item"><span>${x.f} – ${x.t} ${esc(x.n)}</span>${btn("✕",`delTT(${i})`)}</div>`).join(""));
+ if(tab==="Backup")h+=sec("Time pass limit (minute)",`<input type="number" value="${D.limit}" onchange="limit(this.value)">`)+sec("Backup",`<p>Last backup file: ${D.bk||"never"}</p><p>${btn("Download backup file","dl()")}</p><p>${btn("Save to Drive","weekly()")}</p><p>Restore from file: <input type="file" accept=".json,.txt" onchange="rf(this)"></p><textarea id="bk" placeholder="Backup text here"></textarea><div class="row">${btn("Copy backup","backup()")}${btn("Restore","restore()")}</div>`);
+ document.getElementById("app").innerHTML=h}
+draw();
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+setInterval(()=>{if(!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)&&tab==="Today"&&![..."ftn"].some(i=>val(i))&&!["gc","gn","gu"].some(i=>{const x=document.getElementById(i);return x&&(i==="gc"?x.value:x.value!==x.defaultValue)})){day=iso(Date.now());draw()}},30000);
+</script></body></html>
